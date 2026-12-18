@@ -1,0 +1,63 @@
+name: Publish scheduled posts
+
+on:
+  schedule:
+    # 21 and 22 December: every 10 minutes from 08:00 to 18:50 UTC (same as UK time in winter)
+    - cron: '*/10 8-18 21,22 12 *'
+    # catch-up, in case anything above was missed
+    - cron: '30 8 23-31 12 *'
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-scheduled-posts
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      # A push that only changes this workflow does a dry run: it pretends it is the
+      # end of the schedule, checks the merge works, and pushes nothing.
+      - name: Dry run (workflow changed)
+        if: github.event_name == 'push'
+        env:
+          FORCE_NOW: '2099-01-01T00:00:00Z'
+        run: |
+          python3 .github/scripts/publish_scheduled.py
+          git log --oneline -5
+          git status --short | head
+
+      - name: Publish due posts
+        id: pub
+        if: github.event_name != 'push'
+        run: python3 .github/scripts/publish_scheduled.py
+
+      - name: Push to main
+        if: github.event_name != 'push' && steps.pub.outputs.PUBLISHED != ''
+        run: git push origin HEAD:main
+
+      - name: Check the posts are live
+        if: github.event_name != 'push' && steps.pub.outputs.PUBLISHED != ''
+        run: |
+          for slug in $(echo "${{ steps.pub.outputs.PUBLISHED }}" | tr ',' ' '); do
+            url="https://www.jwcperformance.co.uk/blog/$slug"
+            ok=0
+            for i in $(seq 1 30); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' "$url?check=$i")
+              echo "$slug: $code"
+              if [ "$code" = "200" ]; then ok=1; break; fi
+              sleep 30
+            done
+            if [ "$ok" != "1" ]; then echo "::error::$slug is not live after 15 minutes"; exit 1; fi
+          done
