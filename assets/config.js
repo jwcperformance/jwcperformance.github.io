@@ -35,33 +35,3 @@ var JWC = {
     });
   }
 })();
-
-// Builds WhatsApp link if number is set
-(function() {
-  if (!JWC.whatsapp) return;
-
-  var waUrl = 'https://wa.me/' + JWC.whatsapp;
-
-  // Update all WhatsApp links on the page
-  document.querySelectorAll('.jwc-whatsapp').forEach(function(el) {
-    el.href = waUrl;
-    el.style.display = '';
-  });
-
-  // Update all LinkedIn links on the page
-  if (JWC.linkedin) {
-    document.querySelectorAll('.jwc-linkedin').forEach(function(el) {
-      el.href = JWC.linkedin;
-      el.style.display = '';
-    });
-  }
-
-  // Update phone display
-  if (JWC.phone) {
-    document.querySelectorAll('.jwc-phone').forEach(function(el) {
-      el.textContent = JWC.phone;
-      el.href = 'tel:' + JWC.phone.replace(/\s/g, '');
-      el.style.display = '';
-    });
-  }
-})();
